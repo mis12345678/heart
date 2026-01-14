@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HK Bio: Heart Pumping Challenge</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; flex-direction: column; align-items: center; background: #eef2f3; padding: 20px; }
+        #game-header { text-align: center; margin-bottom: 10px; }
+        .stats { display: flex; gap: 20px; margin-bottom: 15px; font-weight: bold; background: white; padding: 10px 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        
+        #sim-container { position: relative; width: 550px; height: 500px; background: white; border-radius: 30px; box-shadow: 0 15px 35px rgba(0,0,0,0.15); border: 4px solid #444; }
+        
+        /* Chambers */
+        .chamber { position: absolute; border: 2px solid #777; display: flex; align-items: center; justify-content: center; font-weight: bold; cursor: pointer; transition: all 0.2s; text-align: center; font-size: 13px; color: #333; }
+        .chamber:hover { filter: brightness(0.9); }
+        .chamber:active { transform: scale(0.92); }
+        
+        #RA { top: 160px; left: 120px; width: 110px; height: 90px; background: #e3f2fd; border-radius: 30% 10% 10% 30%; }
+        #RV { top: 260px; left: 120px; width: 110px; height: 130px; background: #bbdefb; border-radius: 10% 10% 10% 70%; }
+        #LA { top: 160px; left: 290px; width: 110px; height: 90px; background: #ffebee; border-radius: 10% 30% 30% 10%; }
+        #LV { top: 260px; left: 290px; width: 110px; height: 130px; background: #ffcdd2; border-radius: 10% 10% 70% 10%; border-width: 6px; border-color: #d32f2f; }
+        
+        /* Vessels */
+        .vessel { position: absolute; background: #f8f9fa; border: 1px dashed #999; font-size: 10px; padding: 4px; border-radius: 4px; }
+        #VenaCava { top: 40px; left: 135px; border-left: 8px solid #1976D2; }
+        #PulmonaryArtery { top: 420px; left: 40px; border-left: 8px solid #1976D2; }
+        #PulmonaryVein { top: 40px; left: 305px; border-right: 8px solid #C62828; }
+        #Aorta { top: 420px; left: 430px; border-right: 8px solid #C62828; }
+
+        /* The Bead */
+        #bead { 
+            position: absolute; width: 22px; height: 22px; background: #FFD700; border-radius: 50%; 
+            display: none; transition: all 0.5s ease-in-out; z-index: 100; border: 2px solid #fff;
+        }
+
+        .controls { margin-top: 20px; display: flex; gap: 10px; }
+        button { padding: 12px 24px; font-size: 14px; cursor: pointer; border-radius: 8px; border: none; background: #444; color: white; transition: 0.2s; }
+        button:hover { background: #222; }
+        
+        .info-panel { margin-top: 20px; width: 550px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .card { padding: 15px; background: white; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); font-size: 14px; }
+        .highlight { color: #d32f2f; font-weight: bold; }
+        #progress-bar { width: 100%; height: 10px; background: #ddd; border-radius: 5px; margin-top: 5px; overflow: hidden; }
+        #progress-fill { width: 0%; height: 100%; background: #4caf50; transition: width 0.3s; }
+    </style>
+</head>
+<body>
+
+    <div id="game-header">
+        <h2>Heart Flow Master</h2>
+        <p>Complete the full circuit to earn points!</p>
+    </div>
+
+    <div class="stats">
+        <div>Score: <span id="score">0</span></div>
+        <div style="width: 150px;">Progress: 
+            <div id="progress-bar"><div id="progress-fill"></div></div>
+        </div>
+    </div>
+
+    <div id="sim-container">
+        <div id="VenaCava" class="vessel">FROM BODY (Vena Cava)</div>
+        <div id="PulmonaryArtery" class="vessel">TO LUNGS (Pulm. Artery)</div>
+        <div id="PulmonaryVein" class="vessel">FROM LUNGS (Pulm. Vein)</div>
+        <div id="Aorta" class="vessel">TO BODY (Aorta)</div>
+
+        <div id="RA" class="chamber" onclick="checkMove('RA')">Right<br>Atrium</div>
+        <div id="RV" class="chamber" onclick="checkMove('RV')">Right<br>Ventricle</div>
+        <div id="LA" class="chamber" onclick="checkMove('LA')">Left<br>Atrium</div>
+        <div id="LV" class="chamber" onclick="checkMove('LV')">Left<br>Ventricle</div>
+
+        <div id="bead"></div>
+    </div>
+
+    <div class="controls">
+        <button onclick="initStart('blue')" style="background:#1976D2;">Start from Body</button>
+        <button onclick="initStart('red')" style="background:#C62828;">Start from Lungs</button>
+        <button onclick="resetGame()" style="background:#757575;">Reset</button>
+    </div>
+
+    <div class="info-panel">
+        <div class="card" id="direction-text"><strong>Guide:</strong> Select a starting point to begin.</div>
+        <div class="card" id="bio-fact"><strong>Bio Fact:</strong> The heart is a double pump. The left side is thicker because it pumps to the whole body!</div>
+    </div>
+
+    <script>
+        let score = 0;
+        let currentStep = 0;
+        let activePath = [];
+        let beadPos = -1;
+
+        const bluePath = ['VC', 'RA', 'RV', 'PA'];
+        const redPath = ['PV', 'LA', 'LV', 'AO'];
+
+        const coords = {
+            'VC': {t: 50, l: 180}, 'RA': {t: 195, l: 165}, 'RV': {t: 315, l: 165}, 'PA': {t: 430, l: 80},
+            'PV': {t: 50, l: 340}, 'LA': {t: 195, l: 335}, 'LV': {t: 315, l: 335}, 'AO': {t: 430, l: 450}
+        };
+
+        const facts = {
+            'RA': "Tricuspid valve opens to let blood flow down.",
+            'RV': "Semi-lunar valves open as blood is forced to the lungs.",
+            'LA': "Bicuspid (Mitral) valve prevents backflow to the atrium.",
+            'LV': "The wall here is the thickest to create high pressure!"
+        };
+
+        function initStart(color) {
+            beadPos = 0;
+            activePath = color === 'blue' ? bluePath : redPath;
+            document.getElementById('bead').style.display = 'block';
+            document.getElementById('bead').style.backgroundColor = color === 'blue' ? '#1976D2' : '#C62828';
+            updatePosition();
+            updateProgress(25);
+        }
+
+        function checkMove(clickedID) {
+            if (beadPos === -1) return;
+            
+            let nextTarget = activePath[beadPos + 1];
+            
+            if (clickedID === nextTarget) {
+                beadPos++;
+                score += 10;
+                document.getElementById('score').innerText = score;
+                updatePosition();
+                updateProgress((beadPos + 1) * 25);
+                
+                if (facts[clickedID]) {
+                    document.getElementById('bio-fact').innerHTML = `<strong>Bio Fact:</strong> ${facts[clickedID]}`;
+                }
+
+                if (beadPos === 3) {
+                    setTimeout(() => {
+                        alert("Great job! Blood has successfully left the heart.");
+                        resetGame();
+                    }, 600);
+                }
+            } else {
+                document.getElementById('direction-text').innerHTML = "<span class='highlight'>Valve Closed!</span> You must follow the one-way flow of blood.";
+                document.getElementById('sim-container').style.borderColor = 'red';
+                setTimeout(() => document.getElementById('sim-container').style.borderColor = '#444', 500);
+            }
+        }
+
+        function updatePosition() {
+            const p = activePath[beadPos];
+            const bead = document.getElementById('bead');
+            bead.style.top = coords[p].t + 'px';
+            bead.style.left = coords[p].l + 'px';
+            document.getElementById('direction-text').innerHTML = `<strong>Current:</strong> Moving through the ${p} zone.`;
+        }
+
+        function updateProgress(percent) {
+            document.getElementById('progress-fill').style.width = percent + '%';
+        }
+
+        function resetGame() {
+            beadPos = -1;
+            document.getElementById('bead').style.display = 'none';
+            document.getElementById('progress-fill').style.width = '0%';
+            document.getElementById('direction-text').innerHTML = "<strong>Guide:</strong> Select a starting point to begin.";
+            document.getElementById('score').innerText = score;
+        }
+    </script>
+</body>
+</html>
